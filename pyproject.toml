@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "project-crucible"
+version = "0.1.0"
+description = "Standalone Four-Domain Adversarial Falsification Engine, O(1) Causal Time-Wheel Ville Sketch, and Zero-Trust OCI v1.1 + Iroh BLAKE3 Epistemic Capsule Federation Node"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = [
+    "z3-solver>=4.13.0",
+    "hypothesis>=6.100.0",
+    "pytest>=8.0.0",
+]
+
+[project.scripts]
+crucible = "crucible.cli:main"
+crucible-mcp = "crucible.mcp_stdio:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

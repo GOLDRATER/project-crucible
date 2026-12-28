@@ -1,0 +1,101 @@
+{
+  "blake3_empty_vector": "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262",
+  "capsules": [
+    {
+      "capsule_id": "CRUC-OPTA-VILLE-ORDER2-RESERVE",
+      "claimed_taint_level": 0,
+      "dreamland_verdict": {
+        "admitted": true,
+        "detached_sig_verified": true,
+        "iroh_blake3_verified": true,
+        "local_z3_proved": true,
+        "mutant_kill_ratio": 1.0,
+        "oci_sha256_verified": true,
+        "ok": true,
+        "quarantined_at_taint3_first": true,
+        "taint_in": 3,
+        "taint_out": 0
+      },
+      "kind": "CONJECTURE_PROOF",
+      "manifest_iroh_blake3_256": "5ebde5e4f8d658d7fa44ef9b79508f44c52caf09fbaf6a24512900f665650327",
+      "manifest_sha256": "2454bf99d5752ae4e379a775cb2a47800f7122cabf228053d5a7893647840e1b",
+      "media_type": "application/vnd.dreamland.conjecture.proof.v1+json",
+      "payload_iroh_blake3_256": "81b5170499f23bbdf99d81f42e9f6ba557bcf01a26a367d2889f3ac07332870a",
+      "payload_sha256": "41d08de3c659eb98a35f4fc30093aa3e2cdcefb0f9ebf9e2d0b8f7422742a0c0",
+      "signature_sha256": "a562002a6583aa27f3a82fa20c1f3be9ba472766693e082de160d6d7c72b3965"
+    },
+    {
+      "capsule_id": "SCAR-OPTA-UNSHIFTED-CUBIC-DIFF",
+      "claimed_taint_level": 3,
+      "dreamland_verdict": {
+        "admitted": true,
+        "detached_sig_verified": true,
+        "iroh_blake3_verified": true,
+        "oci_sha256_verified": true,
+        "ok": true,
+        "quarantined_at_taint3_first": true,
+        "refutation_verified": true,
+        "taint_in": 3,
+        "taint_out": 1,
+        "witness_lhs_value": "1",
+        "witness_rhs_value": "0"
+      },
+      "kind": "VOL2_COUNTEREXAMPLE_WITNESS",
+      "manifest_iroh_blake3_256": "b64d4b2b2889fc6f33cb0db0d6668be7140613e8c33d2859e3858d4e27f7cd53",
+      "manifest_sha256": "a81677ae72d32e9b6425b5595b0a56d32f1c30746a89794c976d4132cbc0b436",
+      "media_type": "application/vnd.dreamland.vol2.counterexample.v1+json",
+      "payload_iroh_blake3_256": "b041ba67e1a74c6f0d5a0ffffdbeebf061c457599f11c9837fc6a7b487f85b15",
+      "payload_sha256": "0601324f3dd6b9594512d3b823dff309371f9ecf88119bb4353c5f9f4bf1f211",
+      "signature_sha256": "3e5c51939ef13d83d2ab604b83a9ca1a98abbbba90beec791c452e6c1f24d96d"
+    },
+    {
+      "capsule_id": "SPOOF-TAINT0-FALSE-IDENTITY",
+      "claimed_taint_level": 0,
+      "dreamland_verdict": {
+        "admitted": false,
+        "crucible_verifier_violations": [
+          "ZERO_TRUST_PEER_TAINT0_SPOOF_BLOCKED",
+          "CONJECTURE_FALSIFIED:BOUNDARY_COUNTEREXAMPLE_FOUND"
+        ],
+        "detached_sig_verified": true,
+        "falsifier_violations": [
+          "CONJECTURE_FALSIFIED:LOCAL_PROOF_FAILED"
+        ],
+        "iroh_blake3_verified": true,
+        "local_z3_proved": false,
+        "oci_sha256_verified": true,
+        "ok": false,
+        "quarantined_at_taint3_first": true,
+        "taint_in": 3,
+        "taint_out": 3,
+        "z3_federation_gate_safe": false,
+        "z3_federation_gate_violations": [
+          "ZERO_TRUST_PEER_TAINT0_SPOOF_BLOCKED"
+        ]
+      },
+      "kind": "CONJECTURE_PROOF",
+      "manifest_iroh_blake3_256": "d22156ff80b5e73e66991b3a733679f383c0aae0804b9366358ce73b5ea616f0",
+      "manifest_sha256": "ec97d3ea80a9bbcc88c3fc39cc47fcd51b90950ce2c45ca5b4c41bd926892f38",
+      "media_type": "application/vnd.dreamland.conjecture.proof.v1+json",
+      "payload_iroh_blake3_256": "514487107684f7b826be4030e0a1d59f70af1838ef16ac938267e2532c11017c",
+      "payload_sha256": "0beae233e959c608d4797b5ab56b4f0a8ed4615388a574f77ebab87e6f0358b9",
+      "signature_sha256": "f1cdd3a40a63c05eb47db13a30891f2bcb3f612ba70216069ccd97b7fe22baed"
+    }
+  ],
+  "cloud_spend_usd": 0.0,
+  "dreamland_gcs_overlay_mutated": false,
+  "dreamland_working_tree_untouched": true,
+  "emitter_node": {
+    "repo": "project-crucible",
+    "version": "0.1.0"
+  },
+  "executed_at_utc": "2026-12-28T03:28:48Z",
+  "handshake_all_assertions_passed": true,
+  "protocol": "PIN-06/TILE-5.2-OCI-V1.1-IROH-BLAKE3",
+  "schema": "crucible.tile52_maiden_handshake_receipt.v1",
+  "verifier_node": {
+    "head_short_sha": "542366bea55b",
+    "repo": "project-dreamland",
+    "version": "17.1.0"
+  }
+}
