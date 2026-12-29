@@ -1,13 +1,13 @@
-# Project Crucible v0.2.0 — Sovereign Falsification Constitution (`project-crucible`)
+# Project Crucible v0.2.1 — Sovereign Falsification Constitution (`project-crucible`)
 
 Project Crucible is a standalone, MIT-licensed Five-Domain Adversarial Falsification Engine,
 bounded-memory streaming telemetry kernel, clean-room A2A discovery node, Atheris/Hypothesis
 fuzz harness, and Zero-Trust `PIN-06B` Epistemic Capsule Federation Node
-(`project-crucible==0.2.0`). It operates independently with **zero** runtime imports of
+(`project-crucible==0.2.1`). It operates independently with **zero** runtime imports of
 sibling cognitive or cloud control-plane packages, zero inbound network ports, and `$0.00/hr`
 idle cloud spend.
 
-- **Server Identity:** `serverInfo.name = "Crucible"`, `version = "0.2.0"`
+- **Server Identity:** `serverInfo.name = "Crucible"`, `version = "0.2.1"`
 - **MCP Transport:** Zero-port JSON-RPC 2.0 (`2025-11-25`) over `stdio` (`crucible-mcp`)
 - **CLI Entrypoint:** `crucible` (`audit-metric`, `verify-math`, `verify-code`, `verify-arch`, `find-isomorphism`, `pack-capsule`, `verify-capsule`, `verify-polyglot`, `a2a-card`, `fuzz-smoke`, `self-test`)
 - **Wire Protocol:** Content-Addressed OCI v1.1 (`oci-layout`, `index.json`, `blobs/sha256/*`) + spec-exact pure-Python Iroh `BLAKE3` (`b"" -> af1349b9...`) + detached HMAC-SHA256 envelopes + A2A `/.well-known/agent-card.json`

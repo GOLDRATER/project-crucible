@@ -77,7 +77,7 @@ _SKILL_SPECS: tuple[tuple[str, str, str], ...] = (
 )
 
 
-def build_crucible_agent_card() -> dict[str, Any]:
+def build_crucible_agent_card(*, compat_version: str | None = None) -> dict[str, Any]:
     """Emit the clean-room A2A `/.well-known/agent-card.json` descriptor for Project Crucible."""
     skills = [
         {
@@ -88,12 +88,17 @@ def build_crucible_agent_card() -> dict[str, Any]:
         }
         for sid, sname, sdesc in _SKILL_SPECS
     ]
+    wire_version = str(compat_version).strip() if compat_version else VERSION
     return {
         "schema": "a2a.agent_card.v1",
         "protocolVersion": "0.2.5",
         "mcpProtocolVersion": PROTOCOL_VERSION,
         "name": SERVER_NAME,
-        "version": VERSION,
+        "version": wire_version,
+        "packageVersion": VERSION,
+        "pin06bWireVersion": "0.2.0",
+        "idleCloudSpendUsd": 0.0,
+        "inboundPorts": 0,
         "description": (
             "Standalone MIT-licensed five-domain adversarial falsification node "
             "(MATH, CODE, ARCH, META, WIZARD QF_BV) with zero inbound ports, "
@@ -111,6 +116,8 @@ def build_crucible_agent_card() -> dict[str, Any]:
             "zeroInboundPorts": True,
             "idleCloudSpendUsdPerHr": 0.0,
             "ociEpistemicCapsules": True,
+            "ociV11Capsules": True,
+            "wizIrFalsification": True,
             "irohBlake3": True,
             "polyglotWizIrQfBv": True,
         },
@@ -283,9 +290,9 @@ def validate_peer_agent_card(raw_or_card: str | bytes | Mapping[str, Any] | Path
     }
 
 
-def write_well_known_agent_card(root_dir: str | Path) -> dict[str, Any]:
+def write_well_known_agent_card(root_dir: str | Path, *, compat_version: str | None = None) -> dict[str, Any]:
     """Write canonical `/.well-known/agent-card.json` and return sanitized digests & validation."""
-    card = build_crucible_agent_card()
+    card = build_crucible_agent_card(compat_version=compat_version)
     rendered = json.dumps(card, indent=2, sort_keys=True, allow_nan=False) + "\n"
     raw = rendered.encode("utf-8")
     target = Path(root_dir) / ".well-known" / "agent-card.json"

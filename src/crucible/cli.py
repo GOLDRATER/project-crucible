@@ -143,6 +143,7 @@ def _build_parser() -> argparse.ArgumentParser:
         default="ALL",
     )
     p_vp.add_argument("--steps", type=int, default=256)
+    p_vp.add_argument("--pack-wiz-oci-dir", type=str, default=None)
     p_vp.add_argument("--out", type=str, default=None)
     p_vp.add_argument("--json", action="store_true")
 
@@ -150,6 +151,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_a2a = sub.add_parser("a2a-card", help="Emit or zero-trust validate clean-room A2A agent cards")
     p_a2a.add_argument("--action", choices=["emit", "validate", "audit-traps"], default="emit")
     p_a2a.add_argument("--write-well-known", type=str, default=None)
+    p_a2a.add_argument("--compat-version", type=str, default=None)
     p_a2a.add_argument("--card-file", type=str, default=None)
     p_a2a.add_argument("--out", type=str, default=None)
     p_a2a.add_argument("--json", action="store_true")
@@ -351,11 +353,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0 if res.get("ok") else 1
 
     if cmd == "verify-polyglot":
-        res = PolyglotWizardOracle().verify_all(
+        oracle = PolyglotWizardOracle()
+        res = oracle.verify_all(
             mode=str(args.mode),
             symplectic_steps=int(args.steps),
             include_mutants=True,
         )
+        if args.pack_wiz_oci_dir:
+            res["wiz_ir_oci_capsule"] = oracle.pack_wiz_ir_oci_capsule(args.pack_wiz_oci_dir)
         _emit(res, as_json=bool(args.json), out_path=args.out)
         return 0 if res.get("ok") else 1
 
@@ -369,10 +374,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             else:
                 res = validate_peer_agent_card(Path(args.card_file))
         else:
+            compat_ver = str(args.compat_version).strip() if args.compat_version else None
             if args.write_well_known:
-                res = write_well_known_agent_card(Path(args.write_well_known))
+                res = write_well_known_agent_card(Path(args.write_well_known), compat_version=compat_ver)
             else:
-                card = build_crucible_agent_card()
+                card = build_crucible_agent_card(compat_version=compat_ver)
                 val = validate_peer_agent_card(card)
                 res = {"ok": bool(val["ok"]), "card": card, "validation": val}
         _emit(res, as_json=bool(args.json), out_path=args.out)

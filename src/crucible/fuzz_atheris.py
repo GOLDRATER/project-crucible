@@ -303,6 +303,7 @@ def run_fuzz_smoke(*, min_inputs: int = 256) -> dict[str, Any]:
             ("+" * 140) + "x",             # deep unary chain > 140 nodes
             " * ".join(["(x + y)"] * 30),  # nested binary > 150 nodes
             " + ".join(["(a * b)"] * 35),  # > 200 nodes
+            ("(" * 48) + "x" + (")" * 48), # deep nested parens (> MAX_PAREN_DEPTH)
         ]
         for idx, bomb in enumerate(ast_bombs):
             try:
@@ -411,7 +412,7 @@ def run_fuzz_smoke(*, min_inputs: int = 256) -> dict[str, Any]:
         tar_blocked == len(_build_tar_traversal_corpus())
         and nonfinite_blocked == 10
         and tamper_blocked == 8
-        and ast_bomb_blocked == 11
+        and ast_bomb_blocked == 13
         and scrubber_blocked == len(_build_scrubber_poison_corpus())
         and unhandled == 0
         and total_executed >= target_total

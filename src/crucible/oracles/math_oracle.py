@@ -21,6 +21,7 @@ except Exception:  # pragma: no cover - deterministic fallback when z3 absent
     _Z3_AVAILABLE = False
 
 MAX_AST_NODES = 128
+MAX_PAREN_DEPTH = 32
 
 _ALLOWED_BINOPS = (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.FloorDiv, ast.Mod, ast.Pow)
 _ALLOWED_UNARYOPS = (ast.UAdd, ast.USub)
@@ -28,9 +29,22 @@ _ALLOWED_CMPOPS = (ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE)
 _ALLOWED_BOOLOPS = (ast.And, ast.Or)
 
 
+def _check_paren_depth(text: str, *, max_depth: int = MAX_PAREN_DEPTH) -> None:
+    depth = 0
+    for ch in text:
+        if ch in "([{":
+            depth += 1
+            if depth > max_depth:
+                raise ValueError(f"AST_BOMB_EXCEEDS_PAREN_DEPTH:INVALID_OR_UNSAFE_EXPRESSION:{depth}>{max_depth}")
+        elif ch in ")]}":
+            depth = max(0, depth - 1)
+
+
 def _parse_expr_guarded(expr: str, *, max_nodes: int) -> ast.Expression:
+    raw_text = str(expr).strip()
+    _check_paren_depth(raw_text)
     try:
-        tree = ast.parse(str(expr).strip(), mode="eval")
+        tree = ast.parse(raw_text, mode="eval")
     except (SyntaxError, RecursionError, MemoryError, ValueError) as exc:
         raise ValueError(f"INVALID_OR_UNSAFE_EXPRESSION:{type(exc).__name__}:{exc}") from exc
     node_count = sum(1 for _ in ast.walk(tree))

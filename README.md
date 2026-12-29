@@ -1,4 +1,4 @@
-# Project Crucible (`v0.2.0`)
+# Project Crucible (`v0.2.1`)
 
 **Standalone MIT-Licensed Five-Domain Adversarial Falsification Engine (incl. Polyglot `WIZ-IR` Z3 `QF_BV` Oracle), O(1) Causal Time-Wheel Ville Sketch, Clean-Room A2A Agent Card, Atheris/Hypothesis Fuzz Harness, and Zero-Trust `PIN-06B` OCI v1.1 + Iroh `BLAKE3` Epistemic Capsule Federation Node.**
 

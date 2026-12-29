@@ -1,4 +1,4 @@
-# Project Crucible Charter (`v0.2.0` — `PIN-06B` Sovereign Falsification Node)
+# Project Crucible Charter (`v0.2.1` — `PIN-06B` Sovereign Falsification Node)
 
 ## 1. Mission & Epistemic Stance
 

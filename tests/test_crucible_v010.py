@@ -53,7 +53,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_zero_coupling_hygiene_and_gemini_line_budget() -> None:
-    assert VERSION == "0.2.0"
+    assert VERSION == "0.2.1"
     assert PROTOCOL_VERSION == "2025-11-25"
     assert SERVER_NAME == "Crucible"
 
@@ -481,4 +481,4 @@ def test_cli_subcommands_and_stdio_mcp_smoke(capsys: pytest.CaptureFixture[str],
     assert tool_names == sorted(tool_names) == CRUCIBLE_TOOL_NAMES and len(tool_names) == 7
 
     proc = subprocess.run([sys.executable, "-m", "crucible.mcp_stdio", "--smoke"], capture_output=True, text=True, check=True)
-    assert "SMOKE_OK Crucible 2025-11-25 7 version=0.2.0" in proc.stdout
+    assert "SMOKE_OK Crucible 2025-11-25 7 version=0.2.1" in proc.stdout

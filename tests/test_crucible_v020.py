@@ -38,7 +38,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_v020_zero_coupling_ci_workflow_and_gemini_budget() -> None:
-    assert VERSION == "0.2.0"
+    assert VERSION == "0.2.1"
     assert PROTOCOL_VERSION == "2025-11-25"
     assert SERVER_NAME == "Crucible"
 
@@ -140,6 +140,15 @@ def test_a2a_agent_card_clean_room_and_taint3_validator(tmp_path: Path) -> None:
     card_path = tmp_path / ".well-known" / "agent-card.json"
     assert card_path.is_file()
 
+    card_default = build_crucible_agent_card()
+    assert card_default["idleCloudSpendUsd"] == 0.0
+    assert card_default["inboundPorts"] == 0
+    assert card_default["capabilities"]["ociV11Capsules"] is True
+    assert card_default["version"] == "0.2.1"
+    card_compat = build_crucible_agent_card(compat_version="0.2.0")
+    assert card_compat["version"] == "0.2.0"
+    assert card_compat["packageVersion"] == "0.2.1"
+
     val = validate_peer_agent_card(card_path)
     assert val["ok"] is True
     assert val["taint_in"] == TAINT_UNTRUSTED_INGRESS
@@ -149,7 +158,7 @@ def test_a2a_agent_card_clean_room_and_taint3_validator(tmp_path: Path) -> None:
     assert val["pii_or_secrets_found"] == []
 
     # Check Windows path leak rejection directly too
-    win_card = {**build_crucible_agent_card(), "description": "Path " + "C:" + "\\Users\\alice\\repo"}
+    win_card = {**card_default, "description": "Path " + "C:" + "\\Users\\alice\\repo"}
     win_rep = validate_peer_agent_card(win_card)
     assert win_rep["ok"] is False and any(v.startswith("LOCAL_PATH_LEAK") for v in win_rep["violations"])
 
@@ -159,6 +168,11 @@ def test_a2a_agent_card_clean_room_and_taint3_validator(tmp_path: Path) -> None:
 
 
 def test_fuzz_atheris_hypothesis_harness_256_inputs(capsys: pytest.CaptureFixture[str]) -> None:
+    from crucible.oracles.math_oracle import parse_arith_expr
+
+    with pytest.raises(ValueError, match="PAREN_DEPTH"):
+        parse_arith_expr(("(" * 48) + "x" + (")" * 48))
+
     assert cli_main(["fuzz-smoke", "--min-inputs", "256", "--json"]) == 0
     rep = json.loads(capsys.readouterr().out)
     assert rep["ok"] is True
@@ -166,7 +180,7 @@ def test_fuzz_atheris_hypothesis_harness_256_inputs(capsys: pytest.CaptureFixtur
     assert rep["tar_traversal_blocked"] == 10
     assert rep["nonfinite_json_blocked"] == 10
     assert rep["digest_and_sig_tamper_blocked"] == 8
-    assert rep["ast_bomb_over_128_blocked"] == 11
+    assert rep["ast_bomb_over_128_blocked"] == 13
     assert rep["scrubber_poison_blocked"] == 16
     assert rep["unhandled_exceptions"] == 0
 
@@ -179,6 +193,9 @@ def test_v020_mcp_7th_tool_wizard_envelope_and_cli_subcommands(
     capsys: pytest.CaptureFixture[str],
     tmp_path: Path,
 ) -> None:
+    from crucible.oracles.polyglot_wizard_oracle import WIZ_IR_CAPSULE_MEDIA_TYPE
+    from crucible.protocol import iroh_blake3_256, sha256_hex
+
     # 7 sorted MCP tools
     list_res = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
     assert list_res is not None
@@ -197,6 +214,19 @@ def test_v020_mcp_7th_tool_wizard_envelope_and_cli_subcommands(
     assert env["stages_executed"] == 6
     assert env["capsule"] is not None
 
+    # WIZ-IR OCI v1.1 + BLAKE3 capsule export
+    wiz_dir = tmp_path / "wiz_oci"
+    wiz_cap = PolyglotWizardOracle().pack_wiz_ir_oci_capsule(wiz_dir)
+    assert wiz_cap["ok"] is True
+    assert wiz_cap["media_type"] == WIZ_IR_CAPSULE_MEDIA_TYPE
+    assert json.loads((wiz_dir / "oci-layout").read_text(encoding="utf-8")) == {"imageLayoutVersion": "1.1.0"}
+    idx = json.loads((wiz_dir / "index.json").read_text(encoding="utf-8"))
+    man = idx["manifests"][0]
+    digest = man["digest"].split(":", 1)[1]
+    blob = (wiz_dir / "blobs" / "sha256" / digest).read_bytes()
+    assert sha256_hex(blob) == digest == wiz_cap["blob_sha256"]
+    assert iroh_blake3_256(blob) == man["annotations"]["org.dreamland.iroh.blake3"] == wiz_cap["blob_iroh_blake3_256"]
+
     # CLI subcommands
     assert cli_main(["verify-polyglot", "--steps", "256", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["mutant_kill_ratio"] == 1.0
@@ -208,20 +238,29 @@ def test_v020_mcp_7th_tool_wizard_envelope_and_cli_subcommands(
 
     assert run_smoke() == 0
     smoke_out = capsys.readouterr().out
-    assert "SMOKE_OK Crucible 2025-11-25 7 version=0.2.0" in smoke_out
+    assert "SMOKE_OK Crucible 2025-11-25 7 version=0.2.1" in smoke_out
     assert "wizard_ok=True" in smoke_out
 
 
 def test_pin06b_handshake_receipt_hygiene_and_self_test_speed() -> None:
     receipt_path = REPO_ROOT / "docs" / "PIN06B_WIZARD_A2A_HANDSHAKE_RECEIPT.json"
-    assert receipt_path.is_file(), "PIN06B receipt missing; execute Step 7 handshake before final test run"
+    assert receipt_path.is_file(), "PIN06B receipt missing; execute Step 5 handshake before final test run"
     raw = receipt_path.read_text(encoding="utf-8")
     doc = strict_json_loads(raw)
     scrub_payload(doc, "receipt.pin06b")
     assert doc["handshake_all_assertions_passed"] is True
     assert doc["cloud_spend_usd"] == 0.0
     assert doc["dreamland_working_tree_untouched"] is True
-    assert doc["emitter_node"]["version"] == "0.2.0"
+    assert doc["emitter_node"]["version"] == "0.2.1"
+    assert doc["verifier_node"]["version"] == "17.4.1"
+    assert doc["verifier_node"]["head_short_sha"] == "fe384a45676c"
+    hs = doc["dreamland_v1741_a2a_handshake"]
+    assert hs["crucible_compat_card_to_dreamland"]["ok"] is True
+    assert hs["dreamland_to_crucible_card"]["ok"] is True
+    assert hs["wiz_ir_oci_capsule"]["ok"] is True
+    assert hs["wiz_ir_oci_capsule"]["verified_taint_level"] == 0
+    assert hs["wiz_ir_negative_taint0_spoof"]["reason"] == "ZERO_TRUST_A2A_TAINT0_SPOOF_BLOCKED"
+    assert hs["wiz_ir_negative_blake3_tamper"]["reason"] == "BLAKE3_DIGEST_MISMATCH"
     assert "/home/" not in raw and "/tmp/" not in raw and "gs://" not in raw and "s3://" not in raw and "@" not in raw
 
     # Verify CLI self-test completes briskly

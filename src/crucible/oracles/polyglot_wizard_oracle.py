@@ -719,7 +719,122 @@ class PolyglotWizardOracle:
             _WIZARD_VERIFY_CACHE[cache_key] = _copy.deepcopy(out)
         return out
 
+    def pack_wiz_ir_oci_capsule(
+        self,
+        out_dir: str | Path,
+        *,
+        kernel_id: str = "crucible_pin06b_q16_kernel",
+        expr: str = "clamp((a * b) / (abs(c) + 0.25), -2.0, 2.0)",
+        inputs: tuple[str, ...] = ("a", "b", "c"),
+        claimed_taint_level: int = 0,
+    ) -> dict[str, Any]:
+        """Verify locally and emit a Dreamland-compatible OCI v1.1 + Iroh BLAKE3 WIZ-IR capsule."""
+        import ast
+        import math
+        from pathlib import Path as _Path
 
+        from crucible.oracles.math_oracle import MAX_AST_NODES, _check_paren_depth
+        from crucible.protocol import iroh_blake3_256, sha256_hex
+        from crucible.scrubber import strict_json_dumps
+
+        ver = self.verify_all(mode="ALL", symplectic_steps=256, include_mutants=True)
+        if not ver.get("ok") or ver.get("mutant_kill_ratio") != 1.0:
+            raise ValueError(f"Cannot seal unverified WIZ-IR capsule: {ver.get('reason')}")
+
+        allowed_inputs = frozenset(str(x) for x in inputs)
+        if not allowed_inputs or not all(name.isidentifier() for name in allowed_inputs):
+            raise ValueError("INVALID_WIZ_IR_INPUTS")
+        expr_text = str(expr).strip()
+        if not expr_text:
+            raise ValueError("EMPTY_WIZ_IR_EXPR")
+        _check_paren_depth(expr_text)
+        try:
+            tree = ast.parse(expr_text, mode="eval")
+        except (SyntaxError, RecursionError, MemoryError, ValueError) as exc:
+            raise ValueError(f"INVALID_OR_UNSAFE_WIZ_IR_EXPR:{type(exc).__name__}:{exc}") from exc
+        nodes = list(ast.walk(tree))
+        if len(nodes) > MAX_AST_NODES:
+            raise ValueError(f"AST_BOMB_EXCEEDS_MAX_NODES:{len(nodes)}>{MAX_AST_NODES}")
+        allowed_calls = frozenset({"abs", "min", "max", "clamp"})
+        allowed_binops = (ast.Add, ast.Sub, ast.Mult, ast.Div)
+        allowed_unaryops = (ast.UAdd, ast.USub)
+        for nd in nodes:
+            if isinstance(nd, (ast.Expression, ast.Load)):
+                continue
+            if isinstance(nd, ast.Name):
+                if nd.id not in allowed_inputs and nd.id not in allowed_calls:
+                    raise ValueError(f"DISALLOWED_WIZ_IR_IDENTIFIER:{nd.id!r}")
+                continue
+            if isinstance(nd, ast.Constant) and isinstance(nd.value, (int, float)) and not isinstance(nd.value, bool):
+                if isinstance(nd.value, float) and not math.isfinite(nd.value):
+                    raise ValueError(f"NONFINITE_WIZ_IR_CONSTANT:{nd.value!r}")
+                continue
+            if isinstance(nd, ast.BinOp) and isinstance(nd.op, allowed_binops):
+                continue
+            if isinstance(nd, allowed_binops):
+                continue
+            if isinstance(nd, ast.UnaryOp) and isinstance(nd.op, allowed_unaryops):
+                continue
+            if isinstance(nd, allowed_unaryops):
+                continue
+            if isinstance(nd, ast.Call):
+                if not isinstance(nd.func, ast.Name) or nd.func.id not in allowed_calls or nd.keywords:
+                    raise ValueError(f"DISALLOWED_WIZ_IR_CALL:{ast.unparse(nd.func)!r}")
+                expected_arity = 1 if nd.func.id == "abs" else (2 if nd.func.id in {"min", "max"} else 3)
+                if len(nd.args) != expected_arity:
+                    raise ValueError(f"WIZ_IR_CALL_ARITY_MISMATCH:{nd.func.id}")
+                continue
+            raise ValueError(f"DISALLOWED_WIZ_IR_AST_NODE:{type(nd).__name__}")
+
+        payload_obj = {
+            "schema": "dreamland.wiz_ir.v1",
+            "kernel_id": str(kernel_id),
+            "inputs": [str(x) for x in inputs],
+            "expr": expr_text,
+            "taint_level": 0,
+            "denom_floor_q16": 64,
+            "shift_bits": 16,
+        }
+        blob = strict_json_dumps(payload_obj).encode("utf-8")
+        sha = sha256_hex(blob)
+        b3 = iroh_blake3_256(blob)
+
+        dest = _Path(out_dir)
+        blobs_dir = dest / "blobs" / "sha256"
+        blobs_dir.mkdir(parents=True, exist_ok=True)
+        (blobs_dir / sha).write_bytes(blob)
+
+        layout_doc = {"imageLayoutVersion": "1.1.0"}
+        index_doc = {
+            "schemaVersion": 2,
+            "mediaType": "application/vnd.oci.image.index.v1+json",
+            "manifests": [
+                {
+                    "mediaType": WIZ_IR_CAPSULE_MEDIA_TYPE,
+                    "digest": f"sha256:{sha}",
+                    "size": len(blob),
+                    "annotations": {
+                        "org.dreamland.iroh.blake3": b3,
+                        "org.dreamland.claimed_taint_level": str(int(claimed_taint_level)),
+                    },
+                }
+            ],
+        }
+        (dest / "oci-layout").write_text(strict_json_dumps(layout_doc) + "\n", encoding="utf-8")
+        (dest / "index.json").write_text(strict_json_dumps(index_doc) + "\n", encoding="utf-8")
+        return {
+            "ok": True,
+            "kernel_id": str(kernel_id),
+            "media_type": WIZ_IR_CAPSULE_MEDIA_TYPE,
+            "oci_layout_version": "1.1.0",
+            "claimed_taint_level": int(claimed_taint_level),
+            "blob_sha256": sha,
+            "blob_iroh_blake3_256": b3,
+            "blob_size_bytes": len(blob),
+        }
+
+
+WIZ_IR_CAPSULE_MEDIA_TYPE = "application/vnd.dreamland.wizir.capsule.v1+json"
 _WIZARD_VERIFY_CACHE: dict[tuple[str, int, bool, bool], dict[str, Any]] = {}
 
 
@@ -731,6 +846,7 @@ __all__ = [
     "SWAR_LO_MASK",
     "SWAR_MSB_MASK",
     "WIZ_IR_CANONICAL_CONJECTURE",
+    "WIZ_IR_CAPSULE_MEDIA_TYPE",
     "bennett_symplectic_inverse_s64",
     "bennett_symplectic_step_s64",
     "naive_c99_shr16_mul_q16_16",
