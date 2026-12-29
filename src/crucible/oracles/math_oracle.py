@@ -20,15 +20,28 @@ except Exception:  # pragma: no cover - deterministic fallback when z3 absent
     _z3 = None
     _Z3_AVAILABLE = False
 
+MAX_AST_NODES = 128
+
 _ALLOWED_BINOPS = (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.FloorDiv, ast.Mod, ast.Pow)
 _ALLOWED_UNARYOPS = (ast.UAdd, ast.USub)
 _ALLOWED_CMPOPS = (ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE)
 _ALLOWED_BOOLOPS = (ast.And, ast.Or)
 
 
-def parse_arith_expr(expr: str) -> ast.expr:
-    """Parse an arithmetic expression under a strict hermetic AST whitelist."""
-    tree = ast.parse(str(expr).strip(), mode="eval")
+def _parse_expr_guarded(expr: str, *, max_nodes: int) -> ast.Expression:
+    try:
+        tree = ast.parse(str(expr).strip(), mode="eval")
+    except (SyntaxError, RecursionError, MemoryError, ValueError) as exc:
+        raise ValueError(f"INVALID_OR_UNSAFE_EXPRESSION:{type(exc).__name__}:{exc}") from exc
+    node_count = sum(1 for _ in ast.walk(tree))
+    if node_count > max_nodes:
+        raise ValueError(f"AST_BOMB_EXCEEDS_MAX_NODES:{node_count}>{max_nodes}")
+    return tree
+
+
+def parse_arith_expr(expr: str, *, max_nodes: int = MAX_AST_NODES) -> ast.expr:
+    """Parse an arithmetic expression under a strict hermetic AST whitelist and node cap."""
+    tree = _parse_expr_guarded(expr, max_nodes=max_nodes)
     for node in ast.walk(tree):
         if isinstance(node, (ast.Expression, ast.Load, ast.Name)):
             continue
@@ -46,10 +59,10 @@ def parse_arith_expr(expr: str) -> ast.expr:
     return tree.body
 
 
-def parse_bool_expr(expr: str) -> ast.expr:
-    """Parse a boolean precondition expression under a strict hermetic AST whitelist."""
+def parse_bool_expr(expr: str, *, max_nodes: int = MAX_AST_NODES) -> ast.expr:
+    """Parse a boolean precondition expression under a strict hermetic AST whitelist and node cap."""
     text = str(expr).strip() or "True"
-    tree = ast.parse(text, mode="eval")
+    tree = _parse_expr_guarded(text, max_nodes=max_nodes)
     for node in ast.walk(tree):
         if isinstance(node, (ast.Expression, ast.Load, ast.Name)):
             continue
@@ -667,6 +680,7 @@ class MathCrucibleOracle:
 
 
 __all__ = [
+    "MAX_AST_NODES",
     "MathCrucibleOracle",
     "compute_symmetric_ast_mdl_bits",
     "eval_arith_fraction",

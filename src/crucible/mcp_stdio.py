@@ -1,12 +1,13 @@
 """Zero-Port JSON-RPC 2.0 (2025-11-25) stdio MCP Server (`crucible-mcp`).
 
-Exposes exactly 6 alphabetically sorted tools with zero network ports and allow_nan=False strict JSON:
+Exposes exactly 7 alphabetically sorted tools with zero network ports and allow_nan=False strict JSON:
   1. crucible_audit_meta
   2. crucible_pack_oci_capsule
   3. crucible_run_envelope
   4. crucible_verify_arch
   5. crucible_verify_code
   6. crucible_verify_math
+  7. crucible_verify_polyglot_ir
 """
 
 from __future__ import annotations
@@ -19,9 +20,9 @@ from typing import Any, Mapping, Sequence
 
 from crucible import PROTOCOL_VERSION, SERVER_NAME, VERSION
 from crucible.oracles.arch_oracle import ArchCrucibleOracle
-from crucible.oracles.code_oracle import CodeCrucibleOracle
 from crucible.oracles.math_oracle import MathCrucibleOracle
 from crucible.oracles.meta_oracle import MetaCrucibleOracle
+from crucible.oracles.polyglot_wizard_oracle import PolyglotWizardOracle
 from crucible.protocol import (
     CrucibleCapsuleBundler,
     CrucibleCapsuleVerifier,
@@ -37,6 +38,7 @@ CRUCIBLE_TOOL_NAMES: list[str] = [
     "crucible_verify_arch",
     "crucible_verify_code",
     "crucible_verify_math",
+    "crucible_verify_polyglot_ir",
 ]
 
 _TOOL_SCHEMAS: list[dict[str, Any]] = [
@@ -58,7 +60,7 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
     },
     {
         "name": "crucible_pack_oci_capsule",
-        "description": "Pack and optionally verify a Tile 5.2 OCI v1.1 + Iroh BLAKE3 epistemic capsule.",
+        "description": "Pack and optionally verify a PIN-06B OCI v1.1 + Iroh BLAKE3 epistemic capsule.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -74,11 +76,11 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
     },
     {
         "name": "crucible_run_envelope",
-        "description": "Execute the 6-Stage DiscoveryEnvelope (STAGE_0..STAGE_5) across MATH, CODE, ARCH, or META.",
+        "description": "Execute the 6-Stage DiscoveryEnvelope (STAGE_0..STAGE_5) across MATH, CODE, ARCH, META, or WIZARD.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "domain": {"type": "string", "enum": ["MATH", "CODE", "ARCH", "META"]},
+                "domain": {"type": "string", "enum": ["MATH", "CODE", "ARCH", "META", "WIZARD"]},
                 "claim_id": {"type": "string"},
                 "payload": {"type": "object"},
                 "scar_ledger_path": {"type": "string"},
@@ -127,11 +129,27 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
             "required": ["lhs_expr", "rhs_expr"],
         },
     },
+    {
+        "name": "crucible_verify_polyglot_ir",
+        "description": "Run WIZARD-CRUCIBLE Z3 QF_BV verification for Q16.16 RNE odd-symmetry, 4x16 SWAR carry-masking, and Bennett symplectic reversibility.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "mode": {
+                    "type": "string",
+                    "enum": ["ALL", "Q16_16_RNE", "SWAR_4X16", "BENNETT_SYMPLECTIC", "MUTANT_KILL"],
+                    "default": "ALL",
+                },
+                "symplectic_steps": {"type": "integer", "default": 256},
+                "include_mutants": {"type": "boolean", "default": True},
+            },
+        },
+    },
 ]
 
 
 class CrucibleMcpService:
-    """In-process dispatcher for the 6 sorted Crucible MCP tools."""
+    """In-process dispatcher for the 7 sorted Crucible MCP tools."""
 
     def list_tools(self) -> list[dict[str, Any]]:
         return list(_TOOL_SCHEMAS)
@@ -200,6 +218,8 @@ class CrucibleMcpService:
             return oracle.verify_topology_dict(args["topology"])
 
         if name == "crucible_verify_code":
+            from crucible.oracles.code_oracle import CodeCrucibleOracle
+
             return CodeCrucibleOracle().verify_candidate(
                 reference_source=str(args["reference_source"]),
                 candidate_source=str(args["candidate_source"]),
@@ -215,6 +235,13 @@ class CrucibleMcpService:
                 rhs_expr=str(args["rhs_expr"]),
                 precondition_expr=str(args.get("precondition_expr", "True")),
                 domain=str(args.get("domain", "INT")),
+            )
+
+        if name == "crucible_verify_polyglot_ir":
+            return PolyglotWizardOracle().verify_all(
+                mode=str(args.get("mode", "ALL")),
+                symplectic_steps=int(args.get("symplectic_steps", 256)),
+                include_mutants=bool(args.get("include_mutants", True)),
             )
 
         raise KeyError(f"Unknown tool: {name!r}")
@@ -301,7 +328,7 @@ def run_smoke() -> int:
     assert init_resp["result"]["serverInfo"]["version"] == VERSION
     assert list_resp is not None
     names = [t["name"] for t in list_resp["result"]["tools"]]
-    assert names == sorted(names) == CRUCIBLE_TOOL_NAMES and len(names) == 6
+    assert names == sorted(names) == CRUCIBLE_TOOL_NAMES and len(names) == 7
 
     math_call = handle_jsonrpc_message(
         {
@@ -354,13 +381,32 @@ def run_smoke() -> int:
     )
     assert cap_call is not None and cap_call["result"]["structuredContent"]["verification"]["taint_out"] == 0
 
-    print(f"SMOKE_OK {SERVER_NAME} {PROTOCOL_VERSION} {len(names)} version={VERSION} arch_traps={traps}/5")
+    wiz_call = handle_jsonrpc_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 6,
+            "method": "tools/call",
+            "params": {
+                "name": "crucible_verify_polyglot_ir",
+                "arguments": {"mode": "ALL", "symplectic_steps": 256, "include_mutants": True},
+            },
+        },
+        svc,
+    )
+    assert wiz_call is not None
+    wiz_out = wiz_call["result"]["structuredContent"]
+    assert wiz_out["ok"] is True and wiz_out["mutant_kill_ratio"] == 1.0
+
+    print(
+        f"SMOKE_OK {SERVER_NAME} {PROTOCOL_VERSION} {len(names)} "
+        f"version={VERSION} arch_traps={traps}/5 wizard_ok={wiz_out['ok']}"
+    )
     return 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="crucible-mcp", description="Project Crucible Zero-Port stdio MCP Server")
-    parser.add_argument("--smoke", action="store_true", help="Run hermetic MCP protocol & 6-tool smoke verification")
+    parser.add_argument("--smoke", action="store_true", help="Run hermetic MCP protocol & 7-tool smoke verification")
     args = parser.parse_args(list(argv) if argv is not None else None)
     if args.smoke:
         return run_smoke()

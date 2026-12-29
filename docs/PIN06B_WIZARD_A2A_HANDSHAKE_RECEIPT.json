@@ -1,0 +1,124 @@
+{
+  "a2a_agent_card": {
+    "card_iroh_blake3_256": "a619f6f8b822d63afb404075a41f1bbcac10643ec7bdaf530ddb08dae6c3b443",
+    "card_sha256": "e67956bd76e473f4d28e534e9a6756d039d38d6bcb7fc44fb2365d7fa01f13ac",
+    "dreamland_pii_and_secret_issues": 0,
+    "quarantined_at_taint_level": 3,
+    "relative_path": ".well-known/agent-card.json",
+    "size_bytes": 3461,
+    "skill_count": 7,
+    "z3_federation_gate_safe": true
+  },
+  "blake3_empty_vector": "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262",
+  "capsules": [
+    {
+      "capsule_id": "CRUC-PIN06B-WIZIR-BENNETT-SYMPLECTIC",
+      "claimed_taint_level": 0,
+      "dreamland_verdict": {
+        "admitted": true,
+        "detached_sig_verified": true,
+        "iroh_blake3_verified": true,
+        "local_z3_proved": true,
+        "mutant_kill_ratio": 1.0,
+        "oci_sha256_verified": true,
+        "ok": true,
+        "quarantined_at_taint3_first": true,
+        "taint_in": 3,
+        "taint_out": 0
+      },
+      "kind": "CONJECTURE_PROOF",
+      "manifest_iroh_blake3_256": "0500c2a7421acf8be9e73b1bd62283c377304ea9ba6325b2752c78af0ba2b5ca",
+      "manifest_sha256": "2dcd50a99df89d05d3dff1450ffe95406246fb8aaf90d0e7d28b825553d21fed",
+      "media_type": "application/vnd.dreamland.conjecture.proof.v1+json",
+      "payload_iroh_blake3_256": "e02f4747ca17228108268aa96c4f8667b97cb8ea9d3d3387ba5841272ab35cd9",
+      "payload_sha256": "62ad22a7a7dbbaf1808589cecc3e3e817e6a426c514ca0b590383f68dd812aa8",
+      "signature_sha256": "e5b4e7052e2a774995ac85ff681b3ee07eb989c99ae903b270742500eb04343c",
+      "tarball_iroh_blake3_256": "c10970853900565d47a40421c226681e35274927079b49ac1720c6d997467224",
+      "tarball_sha256": "9df61553272a35acb2ed032eb73e8b70bcf4a22f0f50159a9c1baa1d334a80f6",
+      "tarball_size_bytes": 1471
+    },
+    {
+      "capsule_id": "SCAR-PIN06B-WIZIR-FORWARD-EULER-DRIFT",
+      "claimed_taint_level": 3,
+      "dreamland_verdict": {
+        "admitted": true,
+        "detached_sig_verified": true,
+        "iroh_blake3_verified": true,
+        "oci_sha256_verified": true,
+        "ok": true,
+        "quarantined_at_taint3_first": true,
+        "refutation_verified": true,
+        "taint_in": 3,
+        "taint_out": 1,
+        "witness_lhs_value": "4",
+        "witness_rhs_value": "1"
+      },
+      "kind": "VOL2_COUNTEREXAMPLE_WITNESS",
+      "manifest_iroh_blake3_256": "764b37ebf05b3649b5cc9efe642bfa813378e9ccae8b703aeca855b5d500713f",
+      "manifest_sha256": "8b92f4533dac97b13051b42722fc2ac9d28c598608cd2812af1259e2ca41bf0b",
+      "media_type": "application/vnd.dreamland.vol2.counterexample.v1+json",
+      "payload_iroh_blake3_256": "130c78713c13045aacc69f708e2e355c170359b680624d0e20f17904e5325f57",
+      "payload_sha256": "47ad49cc8ccf019b323923dcca08a54e756eb26646d9822cae5c30124f120155",
+      "signature_sha256": "a444c4d98626ffb730f3a6f5f76efa2a68ca7cda07b5b45265bb3f66a8c5903c"
+    },
+    {
+      "capsule_id": "SPOOF-PIN06B-WIZIR-UNMASKED-BLEED",
+      "claimed_taint_level": 0,
+      "dreamland_verdict": {
+        "admitted": false,
+        "detached_sig_verified": true,
+        "falsifier_violations": [
+          "CONJECTURE_FALSIFIED:LOCAL_PROOF_FAILED"
+        ],
+        "iroh_blake3_verified": true,
+        "local_z3_proved": false,
+        "oci_sha256_verified": true,
+        "ok": false,
+        "quarantined_at_taint3_first": true,
+        "taint_in": 3,
+        "taint_out": 3,
+        "z3_federation_gate_safe": false,
+        "z3_federation_gate_violations": [
+          "ZERO_TRUST_PEER_TAINT0_SPOOF_BLOCKED"
+        ]
+      },
+      "kind": "CONJECTURE_PROOF",
+      "manifest_iroh_blake3_256": "6d59de7a269a76083051e25e739308d26935928a0c19055282a1c70318720012",
+      "manifest_sha256": "5ee73fce52cf74a4920f588c42dca6e729261454fe0f7e2f023a3c8781117c5f",
+      "media_type": "application/vnd.dreamland.conjecture.proof.v1+json",
+      "payload_iroh_blake3_256": "11d2928d4b3d1933f0c9fd873b8b75b7da311fba7b81135b0d3bcefcd770e932",
+      "payload_sha256": "23505141c730fa54d391da25f10957cd1511b9d778f3b9b63219c4cc2a062150",
+      "signature_sha256": "f5d12b2c2ac1a29ce565b64a84b91c774ad6453534b14828c6af69fdecbe9721"
+    }
+  ],
+  "cloud_spend_usd": 0.0,
+  "dreamland_gcs_overlay_mutated": false,
+  "dreamland_working_tree_untouched": true,
+  "emitter_node": {
+    "repo": "project-crucible",
+    "version": "0.2.0"
+  },
+  "executed_at_utc": "2026-12-29T21:25:29Z",
+  "handshake_all_assertions_passed": true,
+  "protocol": "PIN-06B/WIZ-IR-A2A-OCI-V1.1-IROH-BLAKE3",
+  "schema": "crucible.pin06b_wizard_a2a_handshake_receipt.v1",
+  "verifier_node": {
+    "head_short_sha": "e38489359edb",
+    "repo": "project-dreamland",
+    "version": "17.3.0"
+  },
+  "wiz_ir_qf_bv_summary": {
+    "bitvec64_invertibility_proved": true,
+    "int32_overflow_refuted": true,
+    "mutant_kill_ratio": 1.0,
+    "mutants_killed": 10,
+    "mutants_tested": 10,
+    "naive_c99_mean_dc_drift_lsb": -0.35,
+    "net_retained_heap_bytes": 0,
+    "proof_backend": "z3_qf_bv",
+    "rne_mean_ac_drift_lsb": 0.0,
+    "state_history_bytes": 0,
+    "swar_lo_mask_hex": "0x7fff7fff7fff7fff",
+    "unmasked_0x8000_bleed_refuted": true
+  }
+}

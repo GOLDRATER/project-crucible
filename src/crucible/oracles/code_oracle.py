@@ -14,9 +14,6 @@ import time
 import tracemalloc
 from typing import Any, Callable, Sequence
 
-from hypothesis import HealthCheck, given, settings
-from hypothesis import strategies as st
-
 _FORBIDDEN_CALL_NAMES = frozenset({"open", "exec", "eval", "__import__", "compile", "getattr", "setattr", "delattr", "globals", "locals"})
 _SAFE_BUILTINS: dict[str, Any] = {
     "abs": abs,
@@ -176,6 +173,9 @@ class CodeCrucibleOracle:
             }
 
         # 1. Hypothesis randomized property equivalence fuzzer vs. baseline C_A
+        from hypothesis import HealthCheck, given, settings
+        from hypothesis import strategies as st
+
         corpus: list[tuple[Any, ...]] = []
         falsifying: dict[str, Any] | None = None
         if input_kind == "int":

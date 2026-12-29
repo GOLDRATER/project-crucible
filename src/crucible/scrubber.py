@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import functools
 import json
 import math
 import re
@@ -204,27 +205,35 @@ def _luhn_valid(digits: str) -> bool:
     return total % 10 == 0
 
 
-def scrub_text(text: str, field_path: str = "$") -> str:
-    """Validate text against secret, webhook, PII, and private-project firewall rules."""
-    if not isinstance(text, str):
-        raise TypeError(f"scrub_text expects str at {field_path}")
+@functools.lru_cache(maxsize=512)
+def _find_text_violation(text: str) -> tuple[str, str] | None:
     for cat, pat, detail in _SECRET_PATTERNS:
         if pat.search(text):
-            raise ScrubberRejectionError(cat, field_path, detail)
+            return (cat, detail)
     m_priv = _PRIVATE_PROJECT_RE.search(text)
     if m_priv:
-        raise ScrubberRejectionError("PRIVATE_PROJECT_OR_FIREWALL", field_path, f"Prohibited token: {m_priv.group(0)!r}")
+        return ("PRIVATE_PROJECT_OR_FIREWALL", f"Prohibited token: {m_priv.group(0)!r}")
     if _SSN_RE.search(text):
-        raise ScrubberRejectionError("PII_SSN", field_path, "SSN pattern detected")
+        return ("PII_SSN", "SSN pattern detected")
     for m_pan in _PAN_CANDIDATE_RE.finditer(text):
         digits = re.sub(r"[^0-9]", "", m_pan.group(0))
         if _luhn_valid(digits):
-            raise ScrubberRejectionError("PII_PAN", field_path, "16-digit payment card number detected")
+            return ("PII_PAN", "16-digit payment card number detected")
     if "@" in text:
         for m_em in _EMAIL_RE.finditer(text):
             domain = m_em.group(2).lower()
             if domain not in _ALLOWED_EMAIL_DOMAINS and not domain.endswith(".gserviceaccount.com"):
-                raise ScrubberRejectionError("PII_EMAIL", field_path, f"Personal email domain rejected: {domain}")
+                return ("PII_EMAIL", f"Personal email domain rejected: {domain}")
+    return None
+
+
+def scrub_text(text: str, field_path: str = "$") -> str:
+    """Validate text against secret, webhook, PII, and private-project firewall rules."""
+    if not isinstance(text, str):
+        raise TypeError(f"scrub_text expects str at {field_path}")
+    violation = _find_text_violation(text)
+    if violation is not None:
+        raise ScrubberRejectionError(violation[0], field_path, violation[1])
     return text
 
 

@@ -10,6 +10,12 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from crucible import VERSION
+from crucible.a2a_card import (
+    audit_a2a_card_traps,
+    build_crucible_agent_card,
+    validate_peer_agent_card,
+    write_well_known_agent_card,
+)
 from crucible.catalog.timewheel_ville_sketch import (
     CausalTimeWheelLogSketch,
     Order2TelescopingVilleGate,
@@ -19,6 +25,7 @@ from crucible.oracles.arch_oracle import ArchCrucibleOracle
 from crucible.oracles.code_oracle import CodeCrucibleOracle
 from crucible.oracles.math_oracle import MathCrucibleOracle
 from crucible.oracles.meta_oracle import MetaCrucibleOracle
+from crucible.oracles.polyglot_wizard_oracle import PolyglotWizardOracle
 from crucible.protocol import (
     CAPSULE_MEDIA_TYPES,
     CrucibleCapsuleBundler,
@@ -105,7 +112,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_fi.add_argument("--json", action="store_true")
 
     # 6. pack-capsule
-    p_pc = sub.add_parser("pack-capsule", help="Pack a Tile 5.2 OCI v1.1 + Iroh BLAKE3 Epistemic Capsule")
+    p_pc = sub.add_parser("pack-capsule", help="Pack a PIN-06B OCI v1.1 + Iroh BLAKE3 Epistemic Capsule")
     p_pc.add_argument("--kind", choices=sorted(CAPSULE_MEDIA_TYPES.keys()), required=True)
     p_pc.add_argument("--capsule-id", type=str, required=True)
     p_pc.add_argument("--out-dir", type=str, required=True)
@@ -116,7 +123,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_pc.add_argument("--witness-json", type=str, default=None)
     p_pc.add_argument("--payload-json", type=str, default=None)
     p_pc.add_argument("--claimed-taint", type=int, default=3)
-    p_pc.add_argument("--author", type=str, default="crucible-v010-node")
+    p_pc.add_argument("--author", type=str, default="crucible-v020-node")
     p_pc.add_argument("--tar-out", type=str, default=None)
     p_pc.add_argument("--out", type=str, default=None)
     p_pc.add_argument("--json", action="store_true")
@@ -128,8 +135,33 @@ def _build_parser() -> argparse.ArgumentParser:
     p_vcap.add_argument("--out", type=str, default=None)
     p_vcap.add_argument("--json", action="store_true")
 
-    # 8. self-test
-    p_st = sub.add_parser("self-test", help="Run full 4-domain oracle, time-wheel sketch & OCI capsule self-test")
+    # 8. verify-polyglot
+    p_vp = sub.add_parser("verify-polyglot", help="Run WIZARD-CRUCIBLE Z3 QF_BV polyglot WIZ-IR oracle")
+    p_vp.add_argument(
+        "--mode",
+        choices=["ALL", "Q16_16_RNE", "SWAR_4X16", "BENNETT_SYMPLECTIC", "MUTANT_KILL"],
+        default="ALL",
+    )
+    p_vp.add_argument("--steps", type=int, default=256)
+    p_vp.add_argument("--out", type=str, default=None)
+    p_vp.add_argument("--json", action="store_true")
+
+    # 9. a2a-card
+    p_a2a = sub.add_parser("a2a-card", help="Emit or zero-trust validate clean-room A2A agent cards")
+    p_a2a.add_argument("--action", choices=["emit", "validate", "audit-traps"], default="emit")
+    p_a2a.add_argument("--write-well-known", type=str, default=None)
+    p_a2a.add_argument("--card-file", type=str, default=None)
+    p_a2a.add_argument("--out", type=str, default=None)
+    p_a2a.add_argument("--json", action="store_true")
+
+    # 10. fuzz-smoke
+    p_fz = sub.add_parser("fuzz-smoke", help="Run deterministic Atheris/Hypothesis byte & AST fuzz harness")
+    p_fz.add_argument("--min-inputs", type=int, default=256)
+    p_fz.add_argument("--out", type=str, default=None)
+    p_fz.add_argument("--json", action="store_true")
+
+    # 11. self-test
+    p_st = sub.add_parser("self-test", help="Run full 5-domain oracle, A2A card, time-wheel sketch & OCI capsule self-test")
     p_st.add_argument("--out", type=str, default=None)
     p_st.add_argument("--json", action="store_true")
 
@@ -137,7 +169,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def run_self_test() -> dict[str, Any]:
-    """Execute self-contained 4-domain oracle, time-wheel sketch, and OCI/BLAKE3 verification."""
+    """Execute self-contained 5-domain oracle, A2A card, time-wheel sketch, and OCI/BLAKE3 verification."""
     b3_empty = iroh_blake3_256(b"")
     b3_ok = b3_empty == "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262"
 
@@ -160,6 +192,8 @@ def run_self_test() -> dict[str, Any]:
     meta_res = MetaCrucibleOracle().audit_metric_degeneracy(
         values=[0.0, 0.25, 0.5, 0.75, 1.0, 1.25], lsb_step=0.01, jitter_amplitude=0.002
     )
+    wizard_res = PolyglotWizardOracle().verify_all(mode="ALL", symplectic_steps=256, include_mutants=True)
+    a2a_res = audit_a2a_card_traps()
     ville_inv = verify_order2_telescoping_invariants(256)
 
     sketch = CausalTimeWheelLogSketch()
@@ -190,6 +224,8 @@ def run_self_test() -> dict[str, Any]:
         and code_res["ok"]
         and arch_res["ok"]
         and meta_res["ok"]
+        and wizard_res["ok"]
+        and a2a_res["ok"]
         and ville_inv["ok"]
         and packed["ok"]
         and ver["ok"]
@@ -204,6 +240,10 @@ def run_self_test() -> dict[str, Any]:
         "code_oracle_ok": code_res["ok"],
         "arch_oracle_traps_caught": arch_res["traps_caught"],
         "meta_oracle_ok": meta_res["ok"],
+        "wizard_oracle_ok": wizard_res["ok"],
+        "wizard_mutant_kill_ratio": wizard_res["mutant_kill_ratio"],
+        "a2a_card_ok": a2a_res["ok"],
+        "a2a_traps_caught": a2a_res["traps_caught"],
         "order2_ville_telescoping_ok": ville_inv["ok"],
         "sketch_active_count": sketch.active_total_count(),
         "capsule_roundtrip_taint_out": ver["taint_out"],
@@ -307,6 +347,41 @@ def main(argv: Sequence[str] | None = None) -> int:
     if cmd == "verify-capsule":
         ledger = ScarLedger(args.scar_ledger) if args.scar_ledger else None
         res = CrucibleCapsuleVerifier().verify_capsule_dir(Path(args.capsule_dir), scar_ledger=ledger)
+        _emit(res, as_json=bool(args.json), out_path=args.out)
+        return 0 if res.get("ok") else 1
+
+    if cmd == "verify-polyglot":
+        res = PolyglotWizardOracle().verify_all(
+            mode=str(args.mode),
+            symplectic_steps=int(args.steps),
+            include_mutants=True,
+        )
+        _emit(res, as_json=bool(args.json), out_path=args.out)
+        return 0 if res.get("ok") else 1
+
+    if cmd == "a2a-card":
+        action = str(args.action)
+        if action == "audit-traps":
+            res = audit_a2a_card_traps()
+        elif action == "validate":
+            if not args.card_file:
+                res = {"ok": False, "valid": False, "violations": ["MISSING_CARD_FILE_ARG"]}
+            else:
+                res = validate_peer_agent_card(Path(args.card_file))
+        else:
+            if args.write_well_known:
+                res = write_well_known_agent_card(Path(args.write_well_known))
+            else:
+                card = build_crucible_agent_card()
+                val = validate_peer_agent_card(card)
+                res = {"ok": bool(val["ok"]), "card": card, "validation": val}
+        _emit(res, as_json=bool(args.json), out_path=args.out)
+        return 0 if res.get("ok") else 1
+
+    if cmd == "fuzz-smoke":
+        from crucible.fuzz_atheris import run_fuzz_smoke
+
+        res = run_fuzz_smoke(min_inputs=int(args.min_inputs))
         _emit(res, as_json=bool(args.json), out_path=args.out)
         return 0 if res.get("ok") else 1
 

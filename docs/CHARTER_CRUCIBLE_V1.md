@@ -1,18 +1,20 @@
-# Project Crucible Charter (`v0.1.0` — Tile 5.2 `PIN-06` Sovereign Falsification Node)
+# Project Crucible Charter (`v0.2.0` — `PIN-06B` Sovereign Falsification Node)
 
 ## 1. Mission & Epistemic Stance
 
 Project Crucible is an independent, falsification-first verification engine designed to test
-mathematical identities, executable algorithms, distributed architectures, and evaluation metrics
-against adversarial failure modes before any artifact is trusted or federated across peer nodes.
+mathematical identities, executable algorithms, distributed architectures, evaluation metrics,
+and bit-exact polyglot IR kernels against adversarial failure modes before any artifact is
+trusted or federated across peer nodes.
 
 Core laws:
-1. **Zero-Trust Ingress (`TaintLevel = 3`):** No peer claim, expression, code block, or capsule
-   is trusted on authority or self-reported taint level. Every inbound object enters quarantine
-   (`sensory.raw.peer_capsule.*`) until locally proved or refuted.
+1. **Zero-Trust Ingress (`TaintLevel = 3`):** No peer claim, expression, code block, A2A card,
+   or capsule is trusted on authority or self-reported taint level. Every inbound object enters
+   quarantine (`sensory.raw.peer_capsule.*` / `sensory.raw.peer_a2a_card.*`) until locally proved
+   or refuted.
 2. **Deductive & Mutation Closure:** Deductive promotions (`TaintLevel = 3 -> 0`) require both
-   universal `UNSAT` proof via `z3-solver` (`QF_NIA`/`QF_NRA`) and `100%` single-point AST
-   mutant kill so vacuous or tautological claims are eliminated.
+   universal `UNSAT` proof via `z3-solver` (`QF_NIA`/`QF_NRA`/`QF_BV`) and `100%` single-point
+   AST mutant kill so vacuous or tautological claims are eliminated.
 3. **Failure Preservation (`ScarLedger`):** Refuted conjectures and adversarial spoofs are never
    silently discarded; minimal counterexample witnesses and exact Newton failure residuals are
    recorded in the append-only SHA-256 hash-chained `scars/scar_ledger.jsonl`.
@@ -25,9 +27,9 @@ Core laws:
 | Stage | Name | Gate Requirement | Failure Outcome |
 | :--- | :--- | :--- | :--- |
 | `STAGE_0` | Ingress Quarantine | `allow_nan=False`, `scrubber.py` clean, `BLAKE3` + `SHA-256` sealed | Reject at `TaintLevel = 3` |
-| `STAGE_1` | Structural Hygiene | Hermetic AST / topology schema / non-degenerate metric check | Reject + log structural scar |
-| `STAGE_2` | Adversarial Falsification | `{c-1, c, c+1}` boundary probes / `hypothesis` fuzzing / sabotage traps | Emit minimal witness + scar |
-| `STAGE_3` | Deductive / Pareto Proof | Z3 `UNSAT` proof or OLS Big-O + `tracemalloc` zero-growth verification | Reject + Newton residual |
+| `STAGE_1` | Structural Hygiene | Hermetic AST (`<= 128` nodes) / topology / metric / WIZ-IR check | Reject + log structural scar |
+| `STAGE_2` | Adversarial Falsification | `{c-1, c, c+1}` boundary probes / `hypothesis` fuzzing / sabotage & drift traps | Emit minimal witness + scar |
+| `STAGE_3` | Deductive / Pareto Proof | Z3 `UNSAT` proof (`QF_NIA`/`QF_NRA`/`QF_BV`) or OLS Big-O + `tracemalloc` zero-growth | Reject + Newton/bitvec witness |
 | `STAGE_4` | AST Mutation Survival | `100%` single-point AST mutant kill against domain probes | Reject weak/vacuous claim |
 | `STAGE_5` | Seal or Scar | Emit OCI v1.1 + `BLAKE3` capsule (`T0`/`T1`) or append `ScarLedger` (`T3`) | Immutable receipt sealed |
 
@@ -46,10 +48,11 @@ Core laws:
   $n^2(n+3) - (n-1)(n+2)^2 = 4$), ISO GUM Type-B systematic floor $u_{\text{sys}} > 0$, and
   Huber clamp $c_{\text{hub}} = 3.5$.
 
-## 4. Tile 5.2 (`PIN-06`) Federated Handshake Contract
+## 4. `PIN-06B` Federated Handshake, `WIZ-IR` `QF_BV` & Clean-Room A2A Contract
 
 Project Crucible emits and verifies OCI v1.1 (`imageLayoutVersion: "1.1.0"`) directory and
 `.tar.gz` bundles with `org.dreamland.iroh.blake3` annotations and detached HMAC-SHA256 envelopes
-across `CONJECTURE_PROOF`, `FISHER_TORTURE_CHALLENGE`, and `VOL2_COUNTEREXAMPLE_WITNESS`,
-enabling zero-trust bidirectional peer verification with independent cognitive nodes while
-preserving complete package and state isolation.
+across `CONJECTURE_PROOF`, `FISHER_TORTURE_CHALLENGE`, and `VOL2_COUNTEREXAMPLE_WITNESS`, plus
+clean-room A2A `/.well-known/agent-card.json` discovery descriptors (zero local paths, buckets,
+emails, or PII) and `WIZARD-CRUCIBLE` `QF_BV` proofs covering 64-bit `Q16.16` `RNE` odd-symmetry,
+`4x16` `SWAR` carry-masking, and Bennett-lifted reversible symplectic step invertibility.

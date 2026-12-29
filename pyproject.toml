@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "project-crucible"
-version = "0.1.0"
-description = "Standalone Four-Domain Adversarial Falsification Engine, O(1) Causal Time-Wheel Ville Sketch, and Zero-Trust OCI v1.1 + Iroh BLAKE3 Epistemic Capsule Federation Node"
+version = "0.2.0"
+description = "Standalone Five-Domain Adversarial Falsification Engine (incl. Polyglot WIZ-IR Z3 QF_BV Oracle), O(1) Causal Time-Wheel Ville Sketch, Clean-Room A2A Agent Card, Atheris/Hypothesis Fuzz Harness, and Zero-Trust PIN-06B OCI v1.1 + Iroh BLAKE3 Epistemic Capsule Federation Node"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
@@ -13,6 +13,11 @@ dependencies = [
     "z3-solver>=4.13.0",
     "hypothesis>=6.100.0",
     "pytest>=8.0.0",
+]
+
+[project.optional-dependencies]
+fuzz = [
+    "atheris>=2.3.0",
 ]
 
 [project.scripts]

@@ -1,8 +1,8 @@
-"""Project Crucible v0.1.0 — Standalone Four-Domain Adversarial Falsification Engine."""
+"""Project Crucible v0.2.0 — Standalone Five-Domain Adversarial Falsification Engine."""
 
 from __future__ import annotations
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 PROTOCOL_VERSION = "2025-11-25"
 SERVER_NAME = "Crucible"
 

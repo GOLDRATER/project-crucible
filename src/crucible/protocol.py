@@ -283,7 +283,7 @@ class CrucibleCapsuleBundler:
         capsule_id: str,
         payload: Mapping[str, Any],
         out_dir: str | Path,
-        author_peer_id: str = "crucible-v010-node",
+        author_peer_id: str = "crucible-v020-node",
         claimed_taint_level: int = TAINT_UNTRUSTED_INGRESS,
     ) -> dict[str, Any]:
         """Emit an OCI v1.1 directory layout with SHA-256 + Iroh BLAKE3 + detached HMAC signature."""
@@ -291,6 +291,16 @@ class CrucibleCapsuleBundler:
         if k_norm not in CAPSULE_MEDIA_TYPES:
             raise ValueError(f"Unsupported capsule kind {kind!r}; expected one of {sorted(CAPSULE_MEDIA_TYPES)}")
         media_type = CAPSULE_MEDIA_TYPES[k_norm]
+
+        payload_dict = dict(payload)
+        if k_norm in ("CONJECTURE_PROOF", "VOL2_COUNTEREXAMPLE_WITNESS"):
+            from crucible.oracles.math_oracle import MAX_AST_NODES, parse_arith_expr, parse_bool_expr
+
+            for expr_key in ("lhs_expr", "rhs_expr"):
+                if expr_key in payload_dict and payload_dict[expr_key] is not None:
+                    parse_arith_expr(str(payload_dict[expr_key]), max_nodes=MAX_AST_NODES)
+            if "precondition" in payload_dict and payload_dict["precondition"] is not None:
+                parse_bool_expr(str(payload_dict["precondition"]), max_nodes=MAX_AST_NODES)
 
         body_doc: dict[str, Any] = {
             "schema": "dreamland.epistemic_capsule.v1",
@@ -300,7 +310,7 @@ class CrucibleCapsuleBundler:
             "author_peer_id": str(author_peer_id),
             "claimed_taint_level": int(claimed_taint_level),
             "created_at_utc": _utc_now_iso(),
-            "payload": dict(payload),
+            "payload": payload_dict,
         }
         scrub_payload(body_doc, f"capsule:{capsule_id}")
 
@@ -441,21 +451,46 @@ class CrucibleCapsuleBundler:
             "iroh_blake3_256": iroh_blake3_256(raw_tar),
         }
 
-    def unpack_tarball(self, tar_path: str | Path, extract_dir: str | Path) -> Path:
-        """Unpack a capsule .tar.gz with strict path-traversal rejection."""
+    def unpack_tarball(
+        self,
+        tar_path: str | Path,
+        extract_dir: str | Path,
+        *,
+        max_member_bytes: int = 4 * 1024 * 1024,
+    ) -> Path:
+        """Unpack a capsule .tar.gz with strict path-traversal, symlink, and size rejection."""
         dst = Path(extract_dir).resolve()
         dst.mkdir(parents=True, exist_ok=True)
         with tarfile.open(tar_path, mode="r:gz") as tf:
             for member in tf.getmembers():
+                raw_name = member.name or ""
+                norm_name = raw_name.replace("\\", "/")
+                parts = norm_name.split("/")
+                if (
+                    "\x00" in raw_name
+                    or norm_name.startswith("/")
+                    or (len(raw_name) >= 2 and raw_name[1] == ":" and raw_name[0].isalpha())
+                    or ".." in parts
+                ):
+                    raise ValueError(f"Path traversal rejected in capsule tarball: {member.name!r}")
+                if member.issym() or member.islnk() or member.ischr() or member.isblk() or member.isfifo():
+                    raise ValueError(f"Unsafe non-regular tar member rejected: {member.name!r}")
                 if not member.isfile():
                     continue
-                target = (dst / member.name).resolve()
+                if member.size < 0 or member.size > max_member_bytes:
+                    raise ValueError(
+                        f"Oversized tar member rejected in capsule tarball: {member.name!r} ({member.size} bytes)"
+                    )
+                target = (dst / norm_name).resolve()
                 if not str(target).startswith(str(dst) + os.sep):
                     raise ValueError(f"Path traversal rejected in capsule tarball: {member.name!r}")
                 target.parent.mkdir(parents=True, exist_ok=True)
                 fh = tf.extractfile(member)
                 if fh is not None:
-                    target.write_bytes(fh.read())
+                    data = fh.read(max_member_bytes + 1)
+                    if len(data) > max_member_bytes:
+                        raise ValueError(f"Oversized tar member rejected after read: {member.name!r}")
+                    target.write_bytes(data)
         return dst
 
 
@@ -491,10 +526,24 @@ class CrucibleCapsuleVerifier:
                 "violations": ["MISSING_OCI_LAYOUT_OR_INDEX"],
             }
 
-        layout_doc = strict_json_loads(layout_path.read_text(encoding="utf-8"))
-        if layout_doc.get("imageLayoutVersion") != "1.1.0":
-            violations.append("UNSUPPORTED_OCI_LAYOUT_VERSION")
-        index_doc = strict_json_loads(index_path.read_text(encoding="utf-8"))
+        try:
+            layout_doc = strict_json_loads(layout_path.read_text(encoding="utf-8"))
+            if not isinstance(layout_doc, Mapping):
+                raise ValueError("oci-layout must be JSON object")
+            if layout_doc.get("imageLayoutVersion") != "1.1.0":
+                violations.append("UNSUPPORTED_OCI_LAYOUT_VERSION")
+            index_doc = strict_json_loads(index_path.read_text(encoding="utf-8"))
+            if not isinstance(index_doc, Mapping):
+                raise ValueError("index.json must be JSON object")
+        except (ValueError, UnicodeDecodeError, TypeError, OSError) as exc:
+            return {
+                "ok": False,
+                "admitted": False,
+                "quarantined_at_taint3_first": True,
+                "taint_in": TAINT_UNTRUSTED_INGRESS,
+                "taint_out": TAINT_UNTRUSTED_INGRESS,
+                "violations": [f"MALFORMED_OR_NONFINITE_JSON:{exc}"],
+            }
         manifests = list(index_doc.get("manifests") or [])
         if not manifests:
             return {
@@ -507,8 +556,26 @@ class CrucibleCapsuleVerifier:
             }
 
         m_desc = manifests[0]
+        if not isinstance(m_desc, Mapping):
+            return {
+                "ok": False,
+                "admitted": False,
+                "quarantined_at_taint3_first": True,
+                "taint_in": TAINT_UNTRUSTED_INGRESS,
+                "taint_out": TAINT_UNTRUSTED_INGRESS,
+                "violations": ["INVALID_MANIFEST_DESCRIPTOR"],
+            }
         m_sha_decl = str(m_desc.get("digest") or "").removeprefix("sha256:")
         m_b3_decl = str((m_desc.get("annotations") or {}).get("org.dreamland.iroh.blake3") or "").removeprefix("blake3:")
+        if not re.fullmatch(r"[0-9a-f]{64}", m_sha_decl):
+            return {
+                "ok": False,
+                "admitted": False,
+                "quarantined_at_taint3_first": True,
+                "taint_in": TAINT_UNTRUSTED_INGRESS,
+                "taint_out": TAINT_UNTRUSTED_INGRESS,
+                "violations": ["INVALID_MANIFEST_DIGEST_FORMAT"],
+            }
         m_blob_path = cdir / "blobs" / "sha256" / m_sha_decl
         if not m_blob_path.is_file():
             return {
@@ -520,16 +587,29 @@ class CrucibleCapsuleVerifier:
                 "violations": ["MISSING_MANIFEST_BLOB"],
             }
         m_bytes = m_blob_path.read_bytes()
-        oci_sha_ok = (sha256_hex(m_bytes) == m_sha_decl) and (len(m_bytes) == int(m_desc.get("size", -1)))
+        try:
+            m_decl_size = int(m_desc.get("size", -1))
+            manifest_doc = strict_json_loads(m_bytes)
+            if not isinstance(manifest_doc, Mapping):
+                raise ValueError("manifest must be JSON object")
+        except (ValueError, UnicodeDecodeError, TypeError, OSError) as exc:
+            return {
+                "ok": False,
+                "admitted": False,
+                "quarantined_at_taint3_first": True,
+                "taint_in": TAINT_UNTRUSTED_INGRESS,
+                "taint_out": TAINT_UNTRUSTED_INGRESS,
+                "violations": [f"MALFORMED_OR_NONFINITE_JSON:{exc}"],
+            }
+        oci_sha_ok = (sha256_hex(m_bytes) == m_sha_decl) and (len(m_bytes) == m_decl_size)
         iroh_b3_ok = (iroh_blake3_256(m_bytes) == m_b3_decl) if m_b3_decl else False
         if not oci_sha_ok:
             violations.append("OCI_MANIFEST_SHA256_MISMATCH")
         if not iroh_b3_ok:
             violations.append("IROH_MANIFEST_BLAKE3_MISMATCH")
 
-        manifest_doc = strict_json_loads(m_bytes)
         layers = list(manifest_doc.get("layers") or [])
-        if len(layers) < 2:
+        if len(layers) < 2 or not isinstance(layers[0], Mapping) or not isinstance(layers[1], Mapping):
             return {
                 "ok": False,
                 "admitted": False,
@@ -544,6 +624,15 @@ class CrucibleCapsuleVerifier:
         p_b3_decl = str((p_desc.get("annotations") or {}).get("org.dreamland.iroh.blake3") or "").removeprefix("blake3:")
         s_sha_decl = str(s_desc.get("digest") or "").removeprefix("sha256:")
         s_b3_decl = str((s_desc.get("annotations") or {}).get("org.dreamland.iroh.blake3") or "").removeprefix("blake3:")
+        if not (re.fullmatch(r"[0-9a-f]{64}", p_sha_decl) and re.fullmatch(r"[0-9a-f]{64}", s_sha_decl)):
+            return {
+                "ok": False,
+                "admitted": False,
+                "quarantined_at_taint3_first": True,
+                "taint_in": TAINT_UNTRUSTED_INGRESS,
+                "taint_out": TAINT_UNTRUSTED_INGRESS,
+                "violations": ["INVALID_LAYER_DIGEST_FORMAT"],
+            }
         p_blob = cdir / "blobs" / "sha256" / p_sha_decl
         s_blob = cdir / "blobs" / "sha256" / s_sha_decl
         if not p_blob.is_file() or not s_blob.is_file():
@@ -562,10 +651,26 @@ class CrucibleCapsuleVerifier:
         p_b3_actual = iroh_blake3_256(p_bytes)
         s_sha_actual = sha256_hex(s_bytes)
         s_b3_actual = iroh_blake3_256(s_bytes)
-        if p_sha_actual != p_sha_decl or len(p_bytes) != int(p_desc.get("size", -1)):
+        try:
+            p_decl_size = int(p_desc.get("size", -1))
+            s_decl_size = int(s_desc.get("size", -1))
+            sig_doc = strict_json_loads(s_bytes)
+            body_doc = strict_json_loads(p_bytes)
+            if not isinstance(sig_doc, Mapping) or not isinstance(body_doc, Mapping):
+                raise ValueError("signature and payload blobs must be JSON objects")
+        except (ValueError, UnicodeDecodeError, TypeError, OSError) as exc:
+            return {
+                "ok": False,
+                "admitted": False,
+                "quarantined_at_taint3_first": True,
+                "taint_in": TAINT_UNTRUSTED_INGRESS,
+                "taint_out": TAINT_UNTRUSTED_INGRESS,
+                "violations": [f"MALFORMED_OR_NONFINITE_JSON:{exc}"],
+            }
+        if p_sha_actual != p_sha_decl or len(p_bytes) != p_decl_size:
             oci_sha_ok = False
             violations.append("OCI_PAYLOAD_SHA256_MISMATCH")
-        if s_sha_actual != s_sha_decl or len(s_bytes) != int(s_desc.get("size", -1)):
+        if s_sha_actual != s_sha_decl or len(s_bytes) != s_decl_size:
             oci_sha_ok = False
             violations.append("OCI_SIG_SHA256_MISMATCH")
         if p_b3_actual != p_b3_decl:
@@ -575,7 +680,6 @@ class CrucibleCapsuleVerifier:
             iroh_b3_ok = False
             violations.append("IROH_SIG_BLAKE3_MISMATCH")
 
-        sig_doc = strict_json_loads(s_bytes)
         sig_ok = (
             self._verify_sig(sig_doc)
             and str(sig_doc.get("payload_sha256") or "") == p_sha_actual
@@ -584,18 +688,21 @@ class CrucibleCapsuleVerifier:
         if not sig_ok:
             violations.append("DETACHED_SIGNATURE_INVALID")
 
-        body_doc = strict_json_loads(p_bytes)
         capsule_id = str(body_doc.get("capsule_id") or "unknown")
         safe_cid = re.sub(r"[^a-z0-9._-]+", "_", capsule_id.lower()).strip("_") or "peer_cap"
         kind = str(body_doc.get("kind") or "").strip().upper()
-        claimed_taint = int(body_doc.get("claimed_taint_level", TAINT_UNTRUSTED_INGRESS))
+        try:
+            claimed_taint = int(body_doc.get("claimed_taint_level", TAINT_UNTRUSTED_INGRESS))
+        except (TypeError, ValueError):
+            claimed_taint = TAINT_UNTRUSTED_INGRESS
+            violations.append("INVALID_CLAIMED_TAINT_LEVEL")
         quarantine_ns = f"sensory.raw.peer_capsule.{safe_cid}"
 
         scrubber_clean = True
         try:
             scrub_payload(body_doc, quarantine_ns)
             scrub_text(strict_json_dumps(body_doc), quarantine_ns)
-        except (ScrubberRejectionError, ValueError) as exc:
+        except (ScrubberRejectionError, ValueError, TypeError) as exc:
             scrubber_clean = False
             violations.append(f"CAPSULE_PII_OR_SECRET_BLOCKED:{exc}")
 
@@ -663,7 +770,7 @@ class CrucibleCapsuleVerifier:
                         )
 
         elif kind == "VOL2_COUNTEREXAMPLE_WITNESS":
-            from crucible.oracles.math_oracle import eval_arith_fraction, parse_arith_expr
+            from crucible.oracles.math_oracle import MAX_AST_NODES, eval_arith_fraction, parse_arith_expr
 
             lhs_expr = str(payload.get("lhs_expr") or "").strip()
             rhs_expr = str(payload.get("rhs_expr") or "").strip()
@@ -671,22 +778,25 @@ class CrucibleCapsuleVerifier:
             if not lhs_expr or not rhs_expr or not isinstance(w_pt, Mapping) or not w_pt:
                 violations.append("MISSING_COUNTEREXAMPLE_WITNESS_FIELDS")
             else:
-                l_node = parse_arith_expr(lhs_expr)
-                r_node = parse_arith_expr(rhs_expr)
-                f_env = {str(k): Fraction(str(v)) for k, v in w_pt.items()}
-                lv = eval_arith_fraction(l_node, f_env)
-                rv = eval_arith_fraction(r_node, f_env)
-                refuted = lv != rv
-                verification_detail = {
-                    "lhs_value": str(lv),
-                    "rhs_value": str(rv),
-                    "refutation_verified": refuted,
-                }
-                if refuted:
-                    admitted = True
-                    taint_out = TAINT_VERIFIED_EMPIRICAL
-                else:
-                    violations.append("COUNTEREXAMPLE_WITNESS_FAILED_TO_REFUTE")
+                try:
+                    l_node = parse_arith_expr(lhs_expr, max_nodes=MAX_AST_NODES)
+                    r_node = parse_arith_expr(rhs_expr, max_nodes=MAX_AST_NODES)
+                    f_env = {str(k): Fraction(str(v)) for k, v in w_pt.items()}
+                    lv = eval_arith_fraction(l_node, f_env)
+                    rv = eval_arith_fraction(r_node, f_env)
+                    refuted = lv != rv
+                    verification_detail = {
+                        "lhs_value": str(lv),
+                        "rhs_value": str(rv),
+                        "refutation_verified": refuted,
+                    }
+                    if refuted:
+                        admitted = True
+                        taint_out = TAINT_VERIFIED_EMPIRICAL
+                    else:
+                        violations.append("COUNTEREXAMPLE_WITNESS_FAILED_TO_REFUTE")
+                except Exception as exc:
+                    violations.append(f"COUNTEREXAMPLE_PARSE_OR_EVAL_REJECTED:{exc}")
 
         elif kind == "FISHER_TORTURE_CHALLENGE":
             cols = payload.get("columns")
@@ -695,14 +805,17 @@ class CrucibleCapsuleVerifier:
             elif not all(re.match(r"^col_\d+$", str(k)) for k in cols.keys()):
                 violations.append("NON_ANONYMIZED_CHALLENGE_COLUMNS")
             else:
-                row_n = len(next(iter(cols.values())))
-                if row_n < 16:
-                    violations.append("INSUFFICIENT_CHALLENGE_ROWS")
-                else:
-                    assert_no_nan_or_inf(dict(cols))
-                    verification_detail = {"row_count": row_n, "col_count": len(cols)}
-                    admitted = True
-                    taint_out = TAINT_VERIFIED_EMPIRICAL
+                try:
+                    row_n = len(next(iter(cols.values())))
+                    if row_n < 16:
+                        violations.append("INSUFFICIENT_CHALLENGE_ROWS")
+                    else:
+                        assert_no_nan_or_inf(dict(cols))
+                        verification_detail = {"row_count": row_n, "col_count": len(cols)}
+                        admitted = True
+                        taint_out = TAINT_VERIFIED_EMPIRICAL
+                except Exception as exc:
+                    violations.append(f"INVALID_CHALLENGE_TABLE:{exc}")
         else:
             violations.append(f"UNSUPPORTED_CAPSULE_KIND:{kind}")
 
@@ -943,6 +1056,66 @@ class DiscoveryEnvelope:
                 failure_stage=None if passed else "STAGE_2",
                 detail=res,
                 scar_ledger=scar_ledger if not passed else None,
+            )
+
+        if dom in ("WIZARD", "POLYGLOT"):
+            from crucible.oracles.polyglot_wizard_oracle import PolyglotWizardOracle
+
+            mode = str(self.payload.get("mode") or "ALL").strip().upper()
+            steps = int(self.payload.get("symplectic_steps", 256))
+            res = PolyglotWizardOracle().verify_all(mode=mode, symplectic_steps=steps, include_mutants=True)
+            s1 = bool(res.get("oracle") == "WIZARD-CRUCIBLE")
+            s2 = s1 and bool(res.get("adversarial_traps_caught", False))
+            s3 = s2 and bool(res.get("ok")) and bool(res.get("z3_python_parity_100pct"))
+            s4 = s3 and float(res.get("mutant_kill_ratio") or 0.0) == 1.0
+            self.stage_log.extend(
+                [
+                    {"stage": "STAGE_1", "name": "WIZ_IR_STRUCTURAL_HYGIENE", "passed": s1},
+                    {"stage": "STAGE_2", "name": "ADVERSARIAL_DRIFT_AND_BLEED_TRAPS", "passed": s2},
+                    {"stage": "STAGE_3", "name": "Z3_QF_BV_AND_PYTHON_PARITY_PROOF", "passed": s3},
+                    {
+                        "stage": "STAGE_4",
+                        "name": "SINGLE_POINT_AST_MUTATION_SURVIVAL",
+                        "passed": s4,
+                        "mutant_kill_ratio": res.get("mutant_kill_ratio", 0.0),
+                    },
+                ]
+            )
+            if s4:
+                capsule_meta = None
+                if out_capsule_dir is not None:
+                    cap_spec = res.get("wiz_ir_capsule_conjecture") or {}
+                    capsule_meta = CrucibleCapsuleBundler().pack_capsule_dir(
+                        kind="CONJECTURE_PROOF",
+                        capsule_id=self.claim_id,
+                        payload={
+                            "lhs_expr": str(cap_spec.get("lhs_expr") or ""),
+                            "rhs_expr": str(cap_spec.get("rhs_expr") or ""),
+                            "wiz_ir_qf_bv_summary": {
+                                "oracle": res.get("oracle"),
+                                "proof_backend": res.get("proof_backend"),
+                                "mutant_kill_ratio": res.get("mutant_kill_ratio"),
+                                "z3_python_parity_100pct": res.get("z3_python_parity_100pct"),
+                            },
+                        },
+                        out_dir=out_capsule_dir,
+                        claimed_taint_level=TAINT_TRUSTED_DEDUCTIVE,
+                    )
+                return self._finalize(
+                    ok=True,
+                    taint_out=TAINT_TRUSTED_DEDUCTIVE,
+                    failure_stage=None,
+                    detail=res,
+                    capsule_meta=capsule_meta,
+                )
+            fail_stage = "STAGE_1" if not s1 else ("STAGE_2" if not s2 else ("STAGE_3" if not s3 else "STAGE_4"))
+            return self._finalize(
+                ok=False,
+                taint_out=TAINT_UNTRUSTED_INGRESS,
+                failure_stage=fail_stage,
+                detail=res,
+                scar_ledger=scar_ledger,
+                witness={"reason": res.get("reason", "WIZ_IR_VERIFICATION_FAILED")},
             )
 
         raise ValueError(f"Unsupported DiscoveryEnvelope domain: {self.domain!r}")

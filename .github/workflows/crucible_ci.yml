@@ -1,0 +1,70 @@
+name: Crucible CI & OSV-Scanner
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-fuzz:
+    name: Pytest, MCP Smoke, Fuzz & Hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install project-crucible
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+
+      - name: Run scrubber.py repository hygiene check
+        run: |
+          python -c "from crucible.scrubber import audit_repository_hygiene; r = audit_repository_hygiene('.'); assert r['ok'], r; print('HYGIENE_OK', r['files_scanned'])"
+
+      - name: Run pytest suite
+        run: pytest -q
+
+      - name: Run zero-port MCP smoke check
+        run: crucible-mcp --smoke
+
+      - name: Run Atheris/Hypothesis fuzz smoke harness
+        run: crucible fuzz-smoke --json
+
+      - name: Run clean-room A2A agent card trap audit
+        run: crucible a2a-card --action audit-traps --json
+
+  osv-scanner:
+    name: Google OSV-Scanner Dependency Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Export resolved dependency lockfile
+        run: |
+          python -m venv "$RUNNER_TEMP/osv_venv"
+          "$RUNNER_TEMP/osv_venv/bin/pip" install --upgrade pip
+          "$RUNNER_TEMP/osv_venv/bin/pip" install -e .
+          "$RUNNER_TEMP/osv_venv/bin/pip" freeze --exclude-editable > "$RUNNER_TEMP/requirements.txt"
+
+      - name: Install and run Google osv-scanner
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/osv-scanner" "https://github.com/google/osv-scanner/releases/latest/download/osv-scanner_linux_amd64"
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+          "$RUNNER_TEMP/osv-scanner" scan --lockfile="requirements.txt:$RUNNER_TEMP/requirements.txt"
